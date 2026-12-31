@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Drilling Simulator — محاكي الحفر والسيطرة على البئر</title>
+<style>
+:root{--bg:#0b0e13;--panel:#141a22;--panel2:#1a222d;--gold:#d4a72c;--gold2:#f0c75e;--text:#f2ead8;--muted:#9aa7b4;--green:#35c759;--red:#ff453a;--amber:#ff9f0a;--line:#2a3442}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#1d2735,var(--bg));color:var(--text);font-family:-apple-system,"Segoe UI",Tahoma,Arial,sans-serif}
+header{padding:14px 16px 6px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;max-width:1100px;margin:auto}
+h1{font-size:21px;margin:0;color:var(--gold2)}
+.sub{color:var(--muted);font-size:13px;margin-top:3px}
+main{max-width:1100px;margin:auto;padding:10px 12px 28px;display:grid;gap:12px}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:16px;padding:12px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select{background:#222c39;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 13px;font-size:14px;cursor:pointer}
+button.primary{background:linear-gradient(180deg,var(--gold2),var(--gold));color:#1a1405;font-weight:700;border-color:#8a6d1c}
+button.danger{background:#3a1714;border-color:#7a2a22;color:#ffb4ab;font-weight:700}
+button.on{outline:2px solid var(--green)}
+.gauges{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.gauge{text-align:center}.gauge canvas{width:100%;max-width:210px;height:auto}
+.glabel{font-size:12px;color:var(--muted)}
+.gval{font-size:19px;font-weight:700;color:var(--gold2);font-variant-numeric:tabular-nums}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{background:#10161f;border:1px solid var(--line);border-radius:12px;padding:10px}
+.stat .k{font-size:12px;color:var(--muted)}.stat .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}.stat .u{font-size:12px;color:var(--muted)}
+.alarm{display:none;border-radius:12px;padding:11px 13px;font-weight:700}.alarm.show{display:block}
+.alarm.red{background:#3a1714;border:1px solid var(--red);color:#ffd7d2}
+.alarm.amber{background:#3a2a10;border:1px solid var(--amber);color:#ffe3b3}
+.alarm.green{background:#12351c;border:1px solid var(--green);color:#c9f5d4}
+.ctrl{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.ctrl label{font-size:13px;color:var(--muted);display:block;margin-bottom:5px}
+.ctrl output{color:var(--gold2);font-weight:700}
+input[type=range]{width:100%;accent-color:var(--gold);height:28px}
+#trend{width:100%;height:190px;display:block;background:#0d1219;border:1px solid var(--line);border-radius:12px}
+.legend{font-size:12px;color:var(--muted);display:flex;gap:14px;flex-wrap:wrap;margin-top:6px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-inline-end:4px}
+ol.steps{margin:6px 0;padding-inline-start:22px;line-height:1.9;font-size:14px}
+ol.steps li.done{color:var(--green);text-decoration:line-through}
+.score{font-size:15px;color:var(--gold2);font-weight:700}
+footer{color:var(--muted);font-size:12px;text-align:center;padding:0 16px 26px;line-height:1.8}
+[dir=ltr] .only-ar{display:none}[dir=rtl] .only-en{display:none}
+@media(max-width:560px){h1{font-size:18px}.stat .v{font-size:17px}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>⛽ <span class="only-ar">محاكي الحفر والسيطرة على البئر</span><span class="only-en">Drilling &amp; Well Control Simulator</span></h1>
+    <div class="sub"><span class="only-ar">تدريب مجاني: احفر، اكشف الكيك، أغلق، ودوّر عبر الچوك حتى تقتل البئر</span><span class="only-en">Free training: drill, detect the kick, shut in, circulate through the choke and kill the well</span></div>
+  </div>
+  <div class="row">
+    <select id="scenario" aria-label="Scenario">
+      <option value="kick">كيك غازي أثناء الحفر / Gas kick while drilling</option>
+      <option value="swab">سواب أثناء السحب / Swab kick while tripping</option>
+      <option value="migration">هجرة غاز بعد الإغلاق / Gas migration shut-in</option>
+      <option value="normal">حفر طبيعي / Normal drilling</option>
+    </select>
+    <button id="soundBtn">🔕</button>
+    <button id="langBtn">EN</button>
+  </div>
+</header>
+<main>
+  <div id="alarm" class="alarm"></div>
+  <section class="card">
+    <div class="row" style="justify-content:space-between">
+      <div class="row">
+        <button id="startBtn" class="primary">▶ <span class="only-ar">ابدأ</span><span class="only-en">Start</span></button>
+        <button id="resetBtn">↺ <span class="only-ar">إعادة</span><span class="only-en">Reset</span></button>
+        <select id="method" aria-label="Kill method"><option value="drillers">Driller's Method</option><option value="waitweight">Wait &amp; Weight</option></select>
+        <select id="speed" aria-label="Speed"><option value="1">×1</option><option value="4">×4</option><option value="10">×10</option></select>
+      </div>
+      <div><span class="only-ar">الوقت</span><span class="only-en">Time</span>: <b id="clock">00:00</b> · <span class="score" id="score"></span></div>
+    </div>
+  </section>
+  <section class="card gauges" id="gauges"></section>
+  <section class="card"><div class="grid" id="stats"></div></section>
+  <section class="card">
+    <div class="ctrl">
+      <div><label><span class="only-ar">المضخة</span><span class="only-en">Pump</span> SPM: <output id="spmOut"></output></label><input type="range" id="spm" min="0" max="80" value="30"></div>
+      <div><label>RPM: <output id="rpmOut"></output></label><input type="range" id="rpm" min="0" max="160" value="90"></div>
+      <div><label>WOB (klb): <output id="wobOut"></output></label><input type="range" id="wob" min="0" max="45" value="18"></div>
+      <div><label><span class="only-ar">فتحة الچوك</span><span class="only-en">Choke opening</span> %: <output id="chokeOut"></output></label><input type="range" id="choke" min="0" max="100" value="60"></div>
+      <div><label><span class="only-ar">وزن الطين</span><span class="only-en">Mud weight</span> ppg: <output id="mwOut"></output></label><input type="range" id="mw" min="8.5" max="14" step="0.1" value="9.6"></div>
+      <div class="row" style="align-content:end">
+        <button id="bopBtn" class="danger">BOP: <span id="bopState">OPEN</span></button>
+        <button id="tripBtn"><span class="only-ar">سحب/إنزال</span><span class="only-en">Trip</span></button>
+      </div>
+    </div>
+  </section>
+  <section class="card">
+    <canvas id="trend" width="1000" height="380"></canvas>
+    <div class="legend">
+      <span><i class="dot" style="background:#ff453a"></i><span class="only-ar">ضغط الچوك</span><span class="only-en">Choke pressure</span></span>
+      <span><i class="dot" style="background:#4da3ff"></i><span class="only-ar">ضغط المضخة</span><span class="only-en">Pump pressure</span></span>
+      <span><i class="dot" style="background:#35c759"></i><span class="only-ar">زيادة الحوض</span><span class="only-en">Pit gain</span></span>
+      <span><i class="dot" style="background:#f0c75e"></i>Flow out</span>
+    </div>
+  </section>
+  <section class="card">
+    <b><span class="only-ar">إجراء الإغلاق الصحيح</span><span class="only-en">Correct shut-in procedure</span></b>
+    <ol class="steps" id="steps"></ol>
+    <div id="readings" style="font-size:14px;line-height:1.9"></div>
+  </section>
+</main>
+<footer>
+  <span class="only-ar">محاكاة تدريبية بفيزياء مبسطة موثقة في README — ليست للقرارات التشغيلية ولا بديل عن شهادة Well Control.</span>
+  <span class="only-en">Training simulation with simplified documented physics — not for operational decisions and not a substitute for Well Control certification.</span>
+</footer>
+<script>
+"use strict";
+/* ===== Pure physics (tested in test.js) ===== */
+function hydrostatic(mw,tvd){return 0.052*mw*tvd;}
+function sidpp(formEMW,mw,tvd){return Math.max(0,hydrostatic(formEMW,tvd)-hydrostatic(mw,tvd));}
+function killMW(mw,sidppPsi,tvd){return mw + sidppPsi/(0.052*tvd);}
+function influxRate(underPsi){return underPsi<=0?0:Math.min(2.5,underPsi/220);}
+function pumpFriction(spm){return spm<=0?0:0.55*Math.pow(spm,1.8);}
+function chokePressure(spm,openingPct,gasFactor){
+  if(spm<=0)return 0;
+  var open=Math.max(2,openingPct)/100;
+  return Math.min(4500,(spm*spm*0.09)/(open*open*4)*(1+gasFactor));
+}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function newState(scenario){
+  return {t:0,depth:9850,tvd:9600,mw:9.6,formEMW:scenario==="normal"?9.4:10.1,
+    pitGain:0,gasInWell:0,flowIn:0,flowOut:0,pumpPsi:0,chokePsi:0,hookLoad:285,
+    torque:0,rop:0,bopOpen:true,tripping:scenario==="swab",kicked:false,shutIn:false,
+    sidpp:0,sicp:0,killed:false,score:100,events:{},gasAtSurface:0,circProgress:0};
+}
+function stepSim(s,c,dt,scenario){
+  s.t+=dt; s.mw=c.mw;
+  var hydro=hydrostatic(s.mw,s.tvd);
+  var formP=hydrostatic(s.formEMW,s.tvd);
+  var under=formP-hydro;
+  if(scenario==="kick"&&s.t>2&&c.rpm>0)s.kicked=true;
+  if(scenario==="swab"&&s.tripping&&s.t>1)s.kicked=true;
+  if(scenario==="migration"){s.kicked=true; if(s.gasInWell===0)s.gasInWell=6;}
+  var influx=(s.kicked&&!s.killed)?influxRate(under)*(s.bopOpen?1:0.25):0;
+  if(s.shutIn&&c.spm===0)influx=0;
+  s.gasInWell=Math.max(0,s.gasInWell+influx*dt);
+  var circulating=!s.bopOpen&&c.spm>0;
+  if(circulating&&s.gasInWell>0){
+    var out=Math.min(s.gasInWell,(c.spm/30)*0.55*dt*(c.choke/60+0.3));
+    s.gasInWell-=out; s.circProgress+=out; s.gasAtSurface=out/Math.max(dt,0.001);
+  } else s.gasAtSurface=0;
+  s.pitGain=clamp(s.gasInWell*1.35,0,60);
+  s.flowIn=c.spm*5;
+  s.flowOut=s.flowIn+influx*42+(circulating?s.gasAtSurface*18:0);
+  var gasFactor=clamp(s.gasInWell/18,0,1.6);
+  s.chokePsi=s.bopOpen?0:chokePressure(c.spm,c.choke,gasFactor);
+  if(!s.bopOpen&&c.spm===0&&s.kicked){
+    if(s.shutIn&&s.gasInWell>0){s.sidpp+=dt*14;s.sicp+=dt*14;s.migrationPsi=(s.migrationPsi||0)+dt*14;}
+    s.chokePsi=s.sicp;
+  }
+  s.pumpPsi=c.spm>0?pumpFriction(c.spm)+s.chokePsi*0.55+(s.shutIn?s.sidpp*0.4:0):0;
+  var drilling=c.rpm>0&&c.wob>0&&s.bopOpen&&!s.tripping;
+  s.rop=drilling?clamp(c.wob*c.rpm/38,0,95):0;
+  if(drilling)s.depth+=s.rop*dt/60;
+  s.torque=c.rpm>0?clamp(c.wob*1.9+c.rpm*0.08,0,100):0;
+  s.hookLoad=285-c.wob+(s.tripping?Math.sin(s.t*2)*14:0);
+  if(!s.bopOpen&&c.spm===0&&s.kicked&&!s.shutIn){
+    s.shutIn=true;
+    s.sidpp=Math.round(sidpp(s.formEMW,s.mw,s.tvd));
+    s.sicp=Math.round(s.sidpp+clamp(s.pitGain*16,40,420));
+    s.events.shutInAt=s.t;
+  }
+  if(s.shutIn&&s.gasInWell<0.05&&s.mw>=killMW(9.6,s.sidpp,s.tvd)-0.05&&circulating){
+    s.killed=true;
+  }
+  return s;
+}
+/* ===== End pure physics ===== */
+var $=function(id){return document.getElementById(id);};
+var lang="ar", running=false, scenario="kick", S=newState(scenario), hist=[];
+var gaugeDefs=[
+ {id:"hook",ar:"حمل الخطاف",en:"Hook Load",unit:"klb",min:0,max:500,get:function(){return S.hookLoad;}},
+ {id:"pump",ar:"ضغط المضخة",en:"Pump Pressure",unit:"psi",min:0,max:4500,get:function(){return S.pumpPsi;}},
+ {id:"choke",ar:"ضغط الچوك",en:"Choke Pressure",unit:"psi",min:0,max:4500,get:function(){return S.chokePsi;}},
+ {id:"torque",ar:"عزم الدوران",en:"Rotary Torque",unit:"%",min:0,max:100,get:function(){return S.torque;}}
+];
+function buildGauges(){
+  $("gauges").innerHTML=gaugeDefs.map(function(g){
+    return '<div class="gauge"><canvas id="g-'+g.id+'" width="300" height="210"></canvas>'+
+    '<div class="glabel">'+(lang==="ar"?g.ar:g.en)+'</div><div class="gval" id="gv-'+g.id+'"></div></div>';
+  }).join("");
+}
+function drawGauge(g){
+  var cv=$("g-"+g.id); if(!cv)return; var x=cv.getContext("2d");
+  var cx=150,cy=150,r=118; x.clearRect(0,0,300,210);
+  x.beginPath();x.arc(cx,cy,r,0,7);x.fillStyle="#f5efe0";x.fill();
+  x.lineWidth=5;x.strokeStyle="#8a6d1c";x.stroke();
+  for(var i=0;i<=10;i++){
+    var a=Math.PI*0.75+i*(Math.PI*1.5/10);
+    x.beginPath();x.moveTo(cx+Math.cos(a)*(r-14),cy+Math.sin(a)*(r-14));
+    x.lineTo(cx+Math.cos(a)*(r-3),cy+Math.sin(a)*(r-3));x.lineWidth=2;x.strokeStyle="#333";x.stroke();
+    x.fillStyle="#333";x.font="bold 15px Arial";x.textAlign="center";
+    x.fillText(String(Math.round(g.min+(g.max-g.min)*i/10)),cx+Math.cos(a)*(r-30),cy+Math.sin(a)*(r-30)+5);
+  }
+  g.disp=g.disp===undefined?g.get():g.disp+(g.get()-g.disp)*0.18;
+  var frac=clamp((g.disp-g.min)/(g.max-g.min),0,1);
+  var a2=Math.PI*0.75+frac*Math.PI*1.5;
+  x.beginPath();x.moveTo(cx,cy);x.lineTo(cx+Math.cos(a2)*(r-24),cy+Math.sin(a2)*(r-24));
+  x.lineWidth=5;x.strokeStyle="#d42a1e";x.stroke();
+  x.beginPath();x.arc(cx,cy,10,0,7);x.fillStyle="#222";x.fill();
+  $("gv-"+g.id).textContent=Math.round(g.get())+" "+g.unit;
+}
+var statDefs=[
+ {ar:"عمق الحفرة",en:"Bit Depth",u:"ft",get:function(){return S.depth.toFixed(0);}},
+ {ar:"وزن الطين",en:"MW In",u:"ppg",get:function(){return S.mw.toFixed(1);}},
+ {ar:"التدفق الداخل",en:"Flow In",u:"gpm",get:function(){return S.flowIn.toFixed(0);}},
+ {ar:"التدفق الخارج",en:"Flow Out",u:"gpm",get:function(){return S.flowOut.toFixed(0);}},
+ {ar:"زيادة الحوض",en:"Pit Gain",u:"bbl",get:function(){return S.pitGain.toFixed(1);}},
+ {ar:"سرعة الحفر",en:"ROP",u:"ft/h",get:function(){return S.rop.toFixed(0);}},
+ {ar:"SIDPP",en:"SIDPP",u:"psi",get:function(){return S.shutIn?S.sidpp:"—";}},
+ {ar:"SICP",en:"SICP",u:"psi",get:function(){return S.shutIn?S.sicp:"—";}}
+];
+function buildStats(){
+  $("stats").innerHTML=statDefs.map(function(s,i){
+    return '<div class="stat"><div class="k">'+(lang==="ar"?s.ar:s.en)+'</div><div class="v" id="st-'+i+'"></div><div class="u">'+s.u+'</div></div>';
+  }).join("");
+}
+var stepTexts={
+ ar:["اكشف الكيك: Flow Out أعلى من Flow In وزيادة بالحوض","أوقف الدوران وارفع البت عن القاع","أوقف المضخة","أغلق BOP","اقرأ SIDPP وSICP وزيادة الحوض","احسب وزن طين القتل ودوّر عبر الچوك محافظاً على الضغط","حتى يخرج الغاز ويستقر البئر"],
+ en:["Detect kick: flow out > flow in and pit gain","Stop rotary, pick up off bottom","Stop the pump","Close the BOP","Read SIDPP, SICP and pit gain","Calculate kill mud weight, circulate through choke holding pressure","Until gas is out and the well is stable"]};
+function controls(){return{spm:+$("spm").value,rpm:+$("rpm").value,wob:+$("wob").value,choke:+$("choke").value,mw:+$("mw").value};}
+function fmtClock(min){var m=Math.floor(min),s=Math.floor((min-m)*60);return String(m).padStart(2,"0")+":"+String(s).padStart(2,"0");}
+function render(){
+  gaugeDefs.forEach(drawGauge);
+  statDefs.forEach(function(s,i){$("st-"+i).textContent=s.get();});
+  $("clock").textContent=fmtClock(S.t);
+  ["spm","rpm","wob","choke","mw"].forEach(function(id){$(id+"Out").textContent=$(id).value;});
+  $("bopState").textContent=S.bopOpen?"OPEN":"CLOSED";
+  $("bopBtn").classList.toggle("on",!S.bopOpen);
+  var c=controls(), alarm=$("alarm"), msg="", cls="";
+  if(S.killed){msg=lang==="ar"?"✅ تم قتل البئر بنجاح — افتح BOP وتحقق من عدم وجود تدفق":"✅ Well killed — open BOP and flow-check";cls="green";}
+  else if(S.kicked&&S.pitGain>2&&S.bopOpen){msg=lang==="ar"?"🚨 كيك! Flow Out يزيد والحوض يرتفع — أوقف وأغلق البئر":"🚨 KICK! Flow out rising, pit gaining — shut in now";cls="red";}
+  else if(S.shutIn&&!S.killed){msg=lang==="ar"?"البئر مغلق. وزن طين القتل المطلوب ≈ "+killMW(9.6,S.sidpp,S.tvd).toFixed(2)+" ppg — ارفع وزن الطين ودوّر عبر الچوك":"Shut in. Kill MW ≈ "+killMW(9.6,S.sidpp,S.tvd).toFixed(2)+" ppg — weight up and circulate through choke";cls="amber";}
+  else if(running){msg=lang==="ar"?"الحفر طبيعي — راقب Flow Out والحوض":"Drilling normally — watch flow out and pit";cls="green";}
+  alarm.className="alarm"+(msg?" show "+cls:""); alarm.textContent=msg;
+  if(cls==="red"&&!S._alarmed){S._alarmed=true; if(navigator.vibrate)navigator.vibrate([200,100,200]); beep();}
+  if(S.killed&&!S._saved){S._saved=true; try{var best=+localStorage.getItem("drillsim-best")||0; if(score>best)localStorage.setItem("drillsim-best",score);}catch(e){}}
+  var done=[S.kicked&&S.pitGain>1,c.rpm===0,c.spm===0,!S.bopOpen,S.shutIn,S.shutIn&&c.spm>0&&!S.bopOpen,S.killed];
+  $("steps").innerHTML=stepTexts[lang].map(function(t,i){return '<li class="'+(done[i]?"done":"")+'">'+t+"</li>";}).join("");
+  $("readings").innerHTML=S.shutIn?
+    ("SIDPP = <b>"+S.sidpp+" psi</b> · SICP = <b>"+S.sicp+" psi</b> · Pit Gain = <b>"+S.pitGain.toFixed(1)+" bbl</b><br>"+
+     (lang==="ar"?"وزن طين القتل = ":"Kill MW = ")+"<b>"+killMW(9.6,S.sidpp,S.tvd).toFixed(2)+" ppg</b>"):"";
+  var score=100, errs=[];
+  if(S.pitGain>15){score-=20;errs.push(lang==="ar"?"تأخر الإغلاق: زيادة حوض كبيرة":"Late shut-in: large pit gain");}
+  if(S.pitGain>30){score-=25;errs.push(lang==="ar"?"زيادة حوض خطرة":"Dangerous pit gain");}
+  if(S.chokePsi>2500){score-=15;errs.push(lang==="ar"?"ضغط چوك عالٍ جداً":"Excessive choke pressure");}
+  if(S.bopOpen&&S.kicked&&c.spm>0&&S.pitGain>10){score-=10;errs.push(lang==="ar"?"استمرار الضخ أثناء الكيك":"Pumping during kick");}
+  if((S.migrationPsi||0)>200){score-=10;errs.push(lang==="ar"?"هجرة غاز دون معالجة":"Untreated gas migration");}
+  if(S.killed)score=Math.max(score,70);
+  var method=$("method")?$("method").value:"drillers";
+  var methodNote=S.shutIn?(method==="drillers"
+    ?(lang==="ar"?"Driller's: دوّر الغاز أولاً بالطين الحالي محافظاً على ضغط الأنبوب، ثم ارفع الوزن ودوّر ثانية.":"Driller's: circulate gas out first with current mud holding drillpipe pressure, then weight up and circulate again.")
+    :(lang==="ar"?"Wait & Weight: ارفع وزن الطين لوزن القتل أولاً، ثم دوّر مرة واحدة محافظاً على ضغط الچوك.":"Wait & Weight: weight up to kill MW first, then circulate once holding choke pressure.")):"";
+  $("readings").innerHTML+= (methodNote?"<br>"+methodNote:"")+(errs.length?"<br>⚠ "+errs.join(" · "):"");
+  $("score").textContent=(lang==="ar"?"النقاط: ":"Score: ")+score;
+  drawTrend();
+}
+function drawTrend(){
+  var cv=$("trend"),x=cv.getContext("2d"),W=cv.width,H=cv.height;
+  x.clearRect(0,0,W,H);
+  x.strokeStyle="#223041";x.lineWidth=1;
+  for(var i=1;i<6;i++){x.beginPath();x.moveTo(0,H*i/6);x.lineTo(W,H*i/6);x.stroke();}
+  var series=[{k:"chokePsi",max:3000,c:"#ff453a"},{k:"pumpPsi",max:3000,c:"#4da3ff"},
+              {k:"pitGain",max:40,c:"#35c759"},{k:"flowOut",max:400,c:"#f0c75e"}];
+  series.forEach(function(sr){
+    x.beginPath();x.strokeStyle=sr.c;x.lineWidth=2.4;
+    hist.forEach(function(h,i){
+      var px=hist.length<2?0:i/(hist.length-1)*W;
+      var py=H-8-clamp(h[sr.k]/sr.max,0,1)*(H-16);
+      i===0?x.moveTo(px,py):x.lineTo(px,py);
+    });
+    x.stroke();
+  });
+}
+var last=0;
+function loop(ts){
+  if(running){
+    var dtReal=Math.min(0.1,(ts-last)/1000||0.016);
+    var dt=dtReal*(+$("speed").value)*0.25;
+    stepSim(S,controls(),dt,scenario);
+    hist.push({chokePsi:S.chokePsi,pumpPsi:S.pumpPsi,pitGain:S.pitGain,flowOut:S.flowOut});
+    if(hist.length>600)hist.shift();
+    render();
+  }
+  last=ts; requestAnimationFrame(loop);
+}
+function reset(){
+  scenario=$("scenario").value; S=newState(scenario); hist=[]; running=false;
+  $("spm").value=scenario==="swab"?0:30; $("rpm").value=scenario==="swab"?0:90;
+  $("wob").value=scenario==="swab"?0:18; $("choke").value=60; $("mw").value=9.6;
+  $("startBtn").innerHTML="▶ "+(lang==="ar"?"ابدأ":"Start");
+  render();
+}
+$("startBtn").onclick=function(){running=!running;this.innerHTML=running?"⏸ "+(lang==="ar"?"إيقاف مؤقت":"Pause"):"▶ "+(lang==="ar"?"ابدأ":"Start");};
+$("resetBtn").onclick=reset;
+$("scenario").onchange=reset;
+$("bopBtn").onclick=function(){S.bopOpen=!S.bopOpen;render();};
+$("tripBtn").onclick=function(){S.tripping=!S.tripping;this.classList.toggle("on",S.tripping);render();};
+$("langBtn").onclick=function(){
+  lang=lang==="ar"?"en":"ar";
+  document.documentElement.lang=lang; document.documentElement.dir=lang==="ar"?"rtl":"ltr";
+  this.textContent=lang==="ar"?"EN":"عربي";
+  buildGauges();buildStats();render();
+};
+["spm","rpm","wob","choke","mw"].forEach(function(id){$(id).addEventListener("input",render);});
+var soundOn=false,audioCtx=null;
+function beep(){if(!soundOn)return; try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+ var o=audioCtx.createOscillator(),g=audioCtx.createGain();o.frequency.value=880;g.gain.value=0.08;
+ o.connect(g);g.connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+0.35);}catch(e){}}
+$("soundBtn").onclick=function(){soundOn=!soundOn;this.textContent=soundOn?"🔔":"🔕";if(soundOn)beep();};
+buildGauges();buildStats();reset();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
